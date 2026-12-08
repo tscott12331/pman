@@ -57,22 +57,36 @@ impl PManApp {
             });
         })
     }
+
+    fn submit_password(&mut self) {
+        let domain = self.search.clone();
+        self.add_password(domain);
+        self.search = String::new();
+    }
+
+    fn add_password(&mut self, domain: String) {
+        self.password_results.push(PasswordResult {
+            domain: domain,
+            created: std::time::Instant::now(),
+        });
+    }
+
     fn controls(&mut self, ui: &mut egui::Ui) -> egui::InnerResponse<()> {
         let width = ui.available_width();
         ui.horizontal_centered(|ui| {
-            ui.add(
+            let response = ui.add(
                 egui::TextEdit::singleline(&mut self.search)
                     .desired_width(INPUT_WIDTH_P*width)
                     .background_color(INPUT_BG)
             );
+            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                self.submit_password();
+            }
 
             let button = ui.add(egui::Button::new("+").fill(INPUT_BG));
 
             if button.clicked() {
-                self.password_results.push(PasswordResult {
-                    domain: self.search.clone(),
-                    created: std::time::Instant::now(),
-                });
+                self.submit_password();
             }
         })
     }
