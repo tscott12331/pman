@@ -1,3 +1,5 @@
+use std::process::{Child, Command, Stdio};
+
 use eframe::{App, CreationContext, egui::{self, CentralPanel, Color32, Panel}};
 
 const INPUT_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
@@ -37,9 +39,12 @@ impl PManApp {
 
         egui::Frame::default()
             .fill(bg)
+            .inner_margin(PASSWORD_CARD_MARGIN)
+            .outer_margin(PASSWORD_CARD_MARGIN)
             .show(&mut child_ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.set_width(ui.available_width());
+                    ui.set_max_width(ui.available_width());
                     ui.set_height(PASSWORD_CARD_HEIGHT);
                     ui.heading(pres.domain.clone());
                 });
@@ -58,17 +63,24 @@ impl PManApp {
         })
     }
 
-    fn submit_password(&mut self) {
+    fn submit_password(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let domain = self.search.clone();
-        self.add_password(domain);
+        self.add_password(domain)?;
         self.search = String::new();
+        Ok(())
     }
 
-    fn add_password(&mut self, domain: String) {
+    fn add_password(&mut self, domain: String) -> Result<(), Box<dyn std::error::Error>> {
+        let hash_bytes = Command::new(format!("echo \"{domain}\"")).stdout(Stdio::piped()).spawn()?;
+        let hash_bytes = Command::new(format!("echo \"{domain}\" | openssl dgst -sha256")).output()?.stdout;
+        println!("hashed");
+        let hash = String::from_utf8(hash_bytes)?;
         self.password_results.push(PasswordResult {
-            domain: domain,
+            domain: hash,
             created: std::time::Instant::now(),
         });
+
+        Ok(())
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) -> egui::InnerResponse<()> {
@@ -80,13 +92,13 @@ impl PManApp {
                     .background_color(INPUT_BG)
             );
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                self.submit_password();
+                self.submit_password().inspect_err(|e| eprintln!("ERROR: {e}"));
             }
 
             let button = ui.add(egui::Button::new("+").fill(INPUT_BG));
 
             if button.clicked() {
-                self.submit_password();
+                self.submit_password().inspect_err(|e| eprintln!("ERROR: {e}"));
             }
         })
     }
@@ -96,6 +108,7 @@ const INPUT_WIDTH_P: f32 = 0.95;
 const INNER_MARGIN: f32 = 50.0;
 
 const PASSWORD_CARD_HEIGHT: f32 = 75.0;
+const PASSWORD_CARD_MARGIN: f32 = 10.0;
 impl App for PManApp {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, frame: &mut eframe::Frame) {
         Panel::top("controls")
