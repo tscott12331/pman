@@ -1,6 +1,6 @@
-use std::process::{Child, Command, Stdio};
+use std::{io::Read, ops::Index, process::{Child, Command, Stdio}};
 
-use eframe::{App, CreationContext, egui::{self, CentralPanel, Color32, Panel}};
+use eframe::{App, CreationContext, egui::{self, CentralPanel, Color32, Panel, TextBuffer}};
 
 const INPUT_BG: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
 const INPUT_BG_H: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
@@ -71,12 +71,27 @@ impl PManApp {
     }
 
     fn add_password(&mut self, domain: String) -> Result<(), Box<dyn std::error::Error>> {
-        let hash_bytes = Command::new(format!("echo \"{domain}\"")).stdout(Stdio::piped()).spawn()?;
-        let hash_bytes = Command::new(format!("echo \"{domain}\" | openssl dgst -sha256")).output()?.stdout;
-        println!("hashed");
-        let hash = String::from_utf8(hash_bytes)?;
+        let mut echo_cmd = Command::new("echo").arg(domain).stdout(Stdio::piped()).spawn()?;
+        let echo_res = echo_cmd.stdout.take().ok_or("empty domain out")?;
+
+        let hash_cmd = Command::new("openssl")
+			.arg("dgst")
+			.arg("-sha256")
+            .stdin(Stdio::from(echo_res))
+            .stdout(Stdio::piped())
+            .spawn()?;
+
+        let hash_out = hash_cmd.wait_with_output()?;
+        let mut hash_str = String::from_utf8_lossy(&hash_out.stdout).take();
+
+        echo_cmd.wait()?;
+
+        hash_str.find(' ').inspect(|index| {
+            hash_str.drain(..=index);
+        });
+
         self.password_results.push(PasswordResult {
-            domain: hash,
+            domain: hash_str,
             created: std::time::Instant::now(),
         });
 
